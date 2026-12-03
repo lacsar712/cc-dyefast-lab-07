@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
+import json
 from db import connect, ensure_db, now_iso
 
 def seed_data() -> None:
@@ -82,5 +83,21 @@ def seed_data() -> None:
         conn.execute(
             "INSERT INTO shade_card(card_no, lot_no, grade_no, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
             ("SC-秋香03", "LOT-秋香03", "DG-02", "草稿色卡", "seed", "seed", ts, ts),
+        )
+        # df_f07_wl：LOT-秋香03 皂洗 WS-02 未达标 —— 旁层账册落未达标角标归档，
+        # 晒机函角标改走旁层；现行日晒开窗口凭 wash_svc 旗标硬拦。
+        conn.execute(
+            "INSERT INTO fastness_bypass_ledger"
+            "(track, lot_no, event, kind, ref_no, form, reason, payload, actor, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                "wash_light", "LOT-秋香03", "wash_badge", "wash_failed_badge", "WS-02", None,
+                "皂洗未达标，禁止开日晒（种子角标归档）",
+                json.dumps(
+                    {"flag": "未达标", "wash_test_no": "WS-02", "wash_grade": 2.5, "status": "未达标"},
+                    ensure_ascii=False,
+                ),
+                "seed", ts,
+            ),
         )
         conn.commit()

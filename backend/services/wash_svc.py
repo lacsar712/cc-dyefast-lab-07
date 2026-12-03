@@ -2,9 +2,13 @@
 """色牢度染厂台 · 皂洗牢度（纺织印染主链，非冷链/坞检/矿样同骨）。"""
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from db import audit, connect, now_iso
+
+WASH_PASS_STATUS = "达标"
+WASH_FAIL_STATUS = "未达标"
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -17,6 +21,77 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM wash_fast WHERE id=?", (item_id,)).fetchone()
     return dict(r) if r else None
+
+
+def latest_wash(lot_no: str) -> dict[str, Any] | None:
+    """该批最新一条皂洗记录（达标旗的唯一权威来源）。"""
+    with connect() as conn:
+        r = conn.execute(
+            "SELECT * FROM wash_fast WHERE lot_no=? ORDER BY id DESC LIMIT 1", (lot_no,)
+        ).fetchone()
+    return dict(r) if r else None
+
+
+def wash_flag(lot_no: str) -> dict[str, Any]:
+    """皂洗达标旗：只认 wash_fast 最新状态，任何外部夹带的 wash_* 字段都不采信。"""
+    w = latest_wash(lot_no)
+    ts = now_iso()
+    if not w:
+        return {
+            "lot_no": lot_no, "wash_test_no": None, "grade": None, "status": None,
+            "flag": "缺失", "passed": False, "branded_at": ts,
+        }
+    st = str(w.get("status") or "")
+    if st == WASH_PASS_STATUS:
+        flag = WASH_PASS_STATUS
+    elif st == WASH_FAIL_STATUS:
+        flag = WASH_FAIL_STATUS
+    elif st == "未测":
+        flag = "未测"
+    else:
+        flag = st or "未知"
+    return {
+        "lot_no": lot_no,
+        "wash_test_no": w.get("test_no"),
+        "grade": w.get("grade"),
+        "status": st,
+        "flag": flag,
+        "passed": st == WASH_PASS_STATUS,
+        "branded_at": ts,
+    }
+
+
+def materialize_package(lot_no: str, form: str | None = None, actor: str = "system") -> dict[str, Any]:
+    """染程物化包：把皂洗达标旗烙进不可变快照，供日晒开窗联读/拒因/旁路账册共用。
+
+    旗标在服务端从 wash_fast 现读现烙；调用方请求体里的 wash_status/wash_pass/
+    wash_flag 一律忽略（即刻拒回刷：日晒写口不得回刷皂洗旗）。
+    """
+    flag = wash_flag(lot_no)
+    with connect() as conn:
+        cloth = conn.execute(
+            "SELECT status FROM cloth_lot WHERE lot_no=? ORDER BY id DESC LIMIT 1", (lot_no,)
+        ).fetchone()
+        pad = conn.execute(
+            "SELECT run_no, status FROM pad_run WHERE lot_no=? ORDER BY id DESC LIMIT 1", (lot_no,)
+        ).fetchone()
+    return {
+        "package_no": "MP-" + uuid.uuid4().hex[:12].upper(),
+        "lot_no": lot_no,
+        "form": form or None,
+        "actor": actor or "system",
+        "branded_at": now_iso(),
+        "wash_flag": flag["flag"],
+        "wash_passed": flag["passed"],
+        "wash_test_no": flag["wash_test_no"],
+        "wash_grade": flag["grade"],
+        "wash_status": flag["status"],
+        "cloth_status": cloth["status"] if cloth else None,
+        "pad_run_no": pad["run_no"] if pad else None,
+        "pad_status": pad["status"] if pad else None,
+        "guard": "皂洗达标，可择工程形态开日晒窗" if flag["passed"]
+        else "皂洗未达标，禁止开日晒窗",
+    }
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:

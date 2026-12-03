@@ -105,6 +105,55 @@ CREATE TABLE IF NOT EXISTS shade_card (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+-- df_f07_wl：日晒开窗正式集合（晒机席开窗台账；同一坯布批现行窗唯一）
+CREATE TABLE IF NOT EXISTS light_window (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    window_no TEXT NOT NULL UNIQUE,
+    lot_no TEXT NOT NULL,
+    form TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT '日晒中',
+    wash_flag TEXT NOT NULL DEFAULT '未知',
+    wash_test_no TEXT,
+    reason TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL DEFAULT 'system',
+    opened_at TEXT NOT NULL,
+    closed_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+-- 部分唯一索引：同一批只允许一条「日晒中」现行窗，数据库层禁止双开叠份
+CREATE UNIQUE INDEX IF NOT EXISTS ux_light_window_active
+    ON light_window(lot_no) WHERE status='日晒中';
+-- 日晒条拒因轨：被拦开窗的拒因留在日晒列表（与已开窗分轨，不并成一行）
+CREATE TABLE IF NOT EXISTS light_open_rejection (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lot_no TEXT NOT NULL,
+    window_no TEXT,
+    form TEXT,
+    code TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    wash_flag TEXT NOT NULL DEFAULT '未知',
+    actor TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_light_rejection_lot
+    ON light_open_rejection(lot_no, id DESC);
+-- 色牢度旁路账册（旁层只读归档轨）：未达标偷晒影子 / 争用影双写归档 + 未达标角标
+CREATE TABLE IF NOT EXISTS fastness_bypass_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track TEXT NOT NULL DEFAULT 'wash_light',
+    lot_no TEXT NOT NULL,
+    event TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT '',
+    ref_no TEXT,
+    form TEXT,
+    reason TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '{}',
+    actor TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bypass_ledger_lot
+    ON fastness_bypass_ledger(lot_no, id DESC);
 CREATE TABLE IF NOT EXISTS audit_trail (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity TEXT NOT NULL,
@@ -118,7 +167,7 @@ CREATE TABLE IF NOT EXISTS audit_trail (
 
 BUSINESS_TABLES = (
     "cloth_lot", "dye_recipe", "pad_run", "wash_fast", "rub_fast",
-    "light_fast", "delta_grade", "shade_card",
+    "light_fast", "delta_grade", "shade_card", "light_window",
 )
 
 def now_iso() -> str:
@@ -127,8 +176,15 @@ def now_iso() -> str:
 def ensure_db() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
-        conn.executescript(SCHEMA_SQL)
-        conn.commit()
+        # 快速路径：schema 已就绪（含 df_f07_wl 新增表）则不再逐句执行 DDL。
+        marker = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='light_window'"
+        ).fetchone()
+        if marker:
+            return
+        # 整段 DDL 包进一个事务，避免每条 CREATE 各自提交/fsync。
+        # IF NOT EXISTS 保证旧库（缺新表/索引）也能平滑补齐。
+        conn.executescript("BEGIN;\n" + SCHEMA_SQL + "\nCOMMIT;")
 
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:

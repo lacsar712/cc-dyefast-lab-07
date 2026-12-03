@@ -60,7 +60,7 @@ body {
   gap: 0.6rem;
 }
 label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; color: var(--muted); }
-input, button {
+input, button, select, textarea {
   font: inherit;
   border-radius: 5px;
   border: 1px solid var(--line);
@@ -68,6 +68,11 @@ input, button {
   background: #0f1722;
   color: var(--ink);
 }
+input:disabled, button:disabled, select:disabled, textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+select option { background: #0f1722; color: var(--ink); }
 button {
   background: linear-gradient(180deg, #4d6d94, #3d5a80);
   border: none;
@@ -119,3 +124,93 @@ table.data th, table.data td {
   .loom-shell { grid-template-columns: 1fr; }
   .loom-rail { position: relative; height: auto; }
 }
+
+/* ===== df_f07_wl · 晒机席开窗管控（齐套灯 / 角标 / 拒因轨 / 旁路影子） ===== */
+.small { font-size: 0.78rem; line-height: 1.5; }
+.btn-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.form-actions-label { justify-content: flex-end; }
+.form-actions-label .btn-row button { white-space: nowrap; }
+
+/* 齐套灯：可晒(绿) / 禁晒(红) / 日晒中(黄) / 未知(灰) */
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  background: #0f1722;
+  color: var(--muted);
+  white-space: nowrap;
+  max-width: 100%;
+}
+.lamp-dot {
+  width: 0.68rem;
+  height: 0.68rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.lamp-ok { color: var(--ok); border-color: rgba(111,191,115,0.55); background: rgba(111,191,115,0.12); }
+.lamp-ok .lamp-dot { box-shadow: 0 0 9px rgba(111,191,115,0.9); }
+.lamp-bad { color: var(--bad); border-color: rgba(224,112,112,0.6); background: rgba(224,112,112,0.13); }
+.lamp-bad .lamp-dot { box-shadow: 0 0 9px rgba(224,112,112,0.95); }
+.lamp-warn { color: var(--warn); border-color: rgba(224,179,77,0.55); background: rgba(224,179,77,0.12); }
+.lamp-warn .lamp-dot { box-shadow: 0 0 9px rgba(224,179,77,0.9); }
+.lamp-unknown { color: var(--muted); }
+.lamp-inline { padding: 0.14rem 0.55rem; font-size: 0.8rem; }
+.lamp-inline .lamp-dot { width: 0.55rem; height: 0.55rem; }
+
+/* 角标 / 拒因代码牌 */
+.badge {
+  display: inline-block;
+  padding: 0.16rem 0.55rem;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  background: #0f1722;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge-ok { color: var(--ok); border-color: rgba(111,191,115,0.55); background: rgba(111,191,115,0.12); }
+.badge-bad { color: var(--bad); border-color: rgba(224,112,112,0.6); background: rgba(224,112,112,0.13); }
+.badge-warn { color: var(--warn); border-color: rgba(224,179,77,0.55); background: rgba(224,179,77,0.12); }
+.badge-unknown { color: var(--accent); border-color: var(--indigo); background: rgba(61,90,128,0.25); }
+
+/* 皂洗旗同屏核对条 */
+.flag-check {
+  margin-top: 0.7rem;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  max-height: none;
+}
+.letter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.65rem;
+  font-size: 0.88rem;
+}
+
+/* 拒因条 / 旁路影子列表：未达标拒因与已开窗严格分轨 */
+.rej-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.rej-row {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--bad);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+  background: #0f1722;
+}
+.rej-row.rej-archive { border-left-color: var(--accent); }
+.rej-head { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; font-size: 0.85rem; }
+.rej-reason { margin-top: 0.32rem; color: #f0c9c9; font-size: 0.85rem; line-height: 1.55; }
+.rej-archive .rej-reason { color: var(--ink); }
+#board-opened table.data td:nth-child(7), #board-opened table.data td:nth-child(8) { white-space: normal; }

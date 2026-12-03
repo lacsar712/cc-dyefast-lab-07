@@ -58,6 +58,7 @@ STATUS_MAP = {
     401: falcon.HTTP_401,
     403: falcon.HTTP_403,
     404: falcon.HTTP_404,
+    409: falcon.HTTP_409,
 }
 
 
@@ -77,18 +78,14 @@ def _body(req: falcon.Request) -> dict[str, Any]:
 def _user(req: falcon.Request, resp: falcon.Response) -> dict[str, Any]:
     u = read_session(req).get("user")
     if not u:
-        _json(resp, {"detail": "未登录"}, 401)
-        resp.complete = True
-        raise falcon.HTTPStatus(falcon.HTTP_401, description="未登录")
+        raise falcon.HTTPUnauthorized(description="未登录")
     return u
 
 
 def _write_user(req: falcon.Request, resp: falcon.Response) -> dict[str, Any]:
     u = _user(req, resp)
     if not can_write(u.get("role", "")):
-        _json(resp, {"detail": "观察员只读"}, 403)
-        resp.complete = True
-        raise falcon.HTTPStatus(falcon.HTTP_403, description="观察员只读")
+        raise falcon.HTTPForbidden(description="观察员只读")
     return u
 
 
@@ -235,6 +232,63 @@ class StatusResource:
         _json(resp, {"ok": True, "item": item})
 
 
+class LightOpenResource:
+    """晒机席开窗：皂洗未达标硬拒；工程形态必择；同窗防双开。"""
+
+    def on_post(self, req: falcon.Request, resp: falcon.Response) -> None:
+        u = _write_user(req, resp)
+        data = _body(req)
+        result = light_svc.request_open_window(data, u["username"])
+        if result.get("ok"):
+            _json(resp, result, 200)
+            return
+        code = str(result.get("code") or "")
+        status = 409 if code in {
+            "WASH_FAILED", "WASH_MISSING", "WASH_UNTESTED",
+            "WASH_STATE_UNKNOWN", "WINDOW_ALREADY_OPEN",
+        } else 400
+        _json(resp, {"detail": result.get("reason") or "日晒开窗被拒", **result}, status)
+
+
+class LightBoardResource:
+    def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
+        _user(req, resp)
+        lot = (req.get_param("lot_no") or "").strip() or None
+        _json(resp, light_svc.board(lot))
+
+
+class LightReadinessResource:
+    """日晒齐套灯：皂洗联读旗色（可晒 / 禁晒 / 日晒中）。"""
+
+    def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
+        _user(req, resp)
+        lot = (req.get_param("lot_no") or "").strip()
+        if not lot:
+            _json(resp, {"detail": "lot_no不能为空"}, 400)
+            return
+        _json(resp, dye_gate.light_readiness(lot))
+
+
+class LightLetterResource:
+    """晒机函：指令 + 旁层账册未达标角标。"""
+
+    def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
+        _user(req, resp)
+        lot = (req.get_param("lot_no") or "").strip()
+        if not lot:
+            _json(resp, {"detail": "lot_no不能为空"}, 400)
+            return
+        _json(resp, light_svc.light_letter(lot))
+
+
+class LightLampsResource:
+    """日晒齐套灯队列：逐批联读皂洗旗（可晒 / 禁晒 / 日晒中）。"""
+
+    def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
+        _user(req, resp)
+        _json(resp, {"items": light_svc.lamp_queue()})
+
+
 def create_app() -> falcon.App:
     app = falcon.App()
     page = PageResource()
@@ -251,6 +305,12 @@ def create_app() -> falcon.App:
     app.add_route("/api/dye/report/{lot_no}", ReportResource())
     app.add_route("/api/policy", PolicyResource())
     app.add_route("/api/health", HealthResource())
+    # df_f07_wl：日晒开窗管控（静态路由先于通用 CRUD 注册，路径不与 {item_id}/status 冲突）
+    app.add_route("/api/lights/open", LightOpenResource())
+    app.add_route("/api/lights/board", LightBoardResource())
+    app.add_route("/api/lights/readiness", LightReadinessResource())
+    app.add_route("/api/lights/letter", LightLetterResource())
+    app.add_route("/api/lights/lamps", LightLampsResource())
     for name, svc in RESOURCES.items():
         crud = CrudResource(svc, name)
         app.add_route(f"/api/{name}", crud)

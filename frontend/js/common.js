@@ -32,7 +32,7 @@ window.DF = {
     if (body !== undefined) opt.body = JSON.stringify(body);
     const res = await fetch(url, opt);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || data.message || res.statusText);
+    if (!res.ok) throw new Error(data.detail || data.description || data.message || res.statusText);
     return data;
   },
   flash(msg, bad) {
@@ -41,6 +41,8 @@ window.DF = {
     bar.textContent = msg;
     bar.classList.remove("hidden");
     bar.style.borderColor = bad ? "var(--bad)" : "var(--ok)";
+    bar.style.background = bad ? "#3a2420" : "#1f3324";
+    bar.style.color = bad ? "#ffd0c0" : "#cdeecd";
   },
   renderNav(active) {
     const host = document.getElementById("loom-rail");
@@ -64,7 +66,7 @@ window.DF = {
       if (!s.can_write) {
         document.querySelectorAll("[data-write-only]").forEach((el) => {
           el.disabled = true;
-          if (el.tagName === "FORM") el.querySelectorAll("input,button").forEach((x) => { x.disabled = true; });
+          if (el.tagName === "FORM") el.querySelectorAll("input,button,select,textarea").forEach((x) => { x.disabled = true; });
         });
       }
       return s;

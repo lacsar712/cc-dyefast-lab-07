@@ -10,17 +10,82 @@
   <aside class="loom-rail" id="loom-rail"></aside>
   <main class="loom-main">
     <header class="loom-head">
-      <h1>日晒牢度</h1>
-      <p class="muted">日晒小时与等级；未测阻断判级</p>
+      <h1>日晒牢度 · 晒机席开窗</h1>
+      <p class="muted">铁律：皂洗未达标禁止开日晒；开前必择工程形态；同一坯布批同窗不得双开</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
+    <section class="card" id="open-desk-card">
+      <div class="card-head">
+        <h2>晒机席 · 核皂洗旗再开窗</h2>
+        <span id="light-lamp" class="lamp lamp-unknown"><span class="lamp-dot"></span><span id="light-lamp-text">齐套灯加载中…</span></span>
+      </div>
+      <form id="open-desk-form" class="grid-form" data-write-only>
+        <label>坯布批号
+          <input id="open-lot" name="lot_no" type="text" value="LOT-秋香03" required />
+        </label>
+        <label>工程形态（开前必择）
+          <select id="open-form" name="form" required>
+            <option value="标准日晒">标准日晒（ISO 105-B02）</option>
+            <option value="加速日晒">加速日晒（氙弧）</option>
+            <option value="户外曝晒">户外自然曝晒</option>
+          </select>
+        </label>
+        <label class="form-actions-label">
+          <span>&nbsp;</span>
+          <span class="btn-row">
+            <button type="submit" id="btn-open-window">核皂洗旗 · 开日晒窗</button>
+            <button type="button" id="btn-desk-refresh">刷新看板</button>
+          </span>
+        </label>
+      </form>
+      <div id="wash-flag-check" class="flag-check mono">皂洗详情对达标旗：加载中…</div>
+      <div class="letter-row">
+        <span class="muted">晒机函：</span>
+        <span id="light-badge" class="badge badge-unknown">—</span>
+        <span id="light-letter-directive" class="muted"></span>
+        <span id="light-letter-reason" class="muted"></span>
+      </div>
+    </section>
+
     <section class="card">
-      <div class="card-head"><h2>在机数据</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div class="card-head">
+        <h2>齐套灯队列 · 逐批联读皂洗旗</h2>
+        <button type="button" id="btn-lamps-refresh">刷新灯队</button>
+      </div>
+      <div id="lamp-queue"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>开窗看板 · 已开窗（现行正式集合）</h2>
+        <span class="muted">同一坯布批现行「日晒中」唯一</span>
+      </div>
+      <div id="board-opened"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>拒因条 · 日晒列表读拒因</h2>
+        <span class="muted">未达标 / 争用拒因与已开窗分轨，不并成一行</span>
+      </div>
+      <div id="board-blocked"></div>
+    </section>
+
+    <section class="card">
+      <h2>色牢度旁路账册（只读归档影子）</h2>
+      <div id="board-shadows"></div>
+      <p class="muted small">旁层只追加归档；晒机函未达标角标走旁层角标轨；现行读口改读新集合。</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>在机数据（日晒正式列 light_fast）</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
+
     <section class="card">
-      <h2>本工序写入</h2>
+      <h2>本工序写入（日晒测次结果）</h2>
       <form id="action-form" class="grid-form" data-write-only>
         <label>检测号<input name="test_no" type="text" required /></label>
         <label>坯布批号<input name="lot_no" type="text" required /></label>
@@ -30,20 +95,24 @@
         <label>备注<input name="note" type="text" /></label>
         <button type="submit" data-write-only>提交写入</button>
       </form>
+      <p class="muted small">皂洗未达标批的写口同样拒回（不写出日晒测次、正式列零增）。</p>
     </section>
+
     <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
       <p class="muted">主链：坯布入厂 → 染液配方 → 轧染开车 → 皂洗/摩擦/日晒牢度 → 色差判级 → 出厂色卡</p>
     </section>
+
     <section class="card">
-      <h2>染程联读</h2>
+      <h2>染程联读（LOT-秋香03 同屏核）</h2>
       <div class="row">
-        <label>坯布批号<input id="cross-lot" placeholder="例如 LOT-靛蓝07" /></label>
+        <label>坯布批号<input id="cross-lot" placeholder="例如 LOT-秋香03" value="LOT-秋香03" /></label>
         <button type="button" id="btn-cross">联读</button>
       </div>
       <pre id="cross-out" class="mono"></pre>
     </section>
+
     <section class="card">
       <h2>阻断队列（只读）</h2>
       <div id="triage-hint" class="muted">加载中…</div>

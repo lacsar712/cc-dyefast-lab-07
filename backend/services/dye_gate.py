@@ -57,6 +57,113 @@ def light_ok(lot_no: str) -> bool:
     l = latest_light(lot_no)
     return bool(l and l.get("status") == "达标")
 
+
+# ===== df_f07_wl：皂洗未达标禁开日晒（联读旁证） =====
+
+def latest_active_light_window(lot_no: str) -> dict[str, Any] | None:
+    return _one(
+        "SELECT * FROM light_window WHERE lot_no=? AND status='日晒中' ORDER BY id DESC LIMIT 1",
+        (lot_no,),
+    )
+
+
+def wash_gate_for_light(lot_no: str) -> dict[str, Any]:
+    """日晒开窗前核皂洗达标旗；日晒席只挡「皂洗未达标」这一条硬规则。"""
+    w = latest_wash(lot_no)
+    if not w:
+        return {
+            "ok": False, "code": "WASH_MISSING",
+            "reason": "尚无皂洗牢度记录，不得开日晒",
+            "wash": None, "wash_flag": "缺失",
+        }
+    st = str(w.get("status") or "")
+    if st == "未测":
+        return {
+            "ok": False, "code": "WASH_UNTESTED",
+            "reason": "皂洗牢度未测，不得开日晒",
+            "wash": w, "wash_flag": "未测",
+        }
+    if st == "未达标":
+        return {
+            "ok": False, "code": "WASH_FAILED",
+            "reason": "皂洗未达标，禁止开日晒",
+            "wash": w, "wash_flag": "未达标",
+        }
+    if st == "达标":
+        return {"ok": True, "code": "", "reason": "", "wash": w, "wash_flag": "达标"}
+    return {
+        "ok": False, "code": "WASH_STATE_UNKNOWN",
+        "reason": f"皂洗状态异常：{st}", "wash": w, "wash_flag": st,
+    }
+
+
+def light_window_gate(lot_no: str, form: str | None = None) -> dict[str, Any]:
+    """开窗总闸：工程形态须择定 → 皂洗旗须达标 → 同窗不得已有现行日晒中。"""
+    from services.policy import LIGHT_FORMS
+
+    form = str(form or "").strip()
+    form_ok = bool(form) and form in LIGHT_FORMS
+    if not form:
+        form_reason = "开日晒前须择定工程形态"
+        form_code = "FORM_REQUIRED"
+    elif form not in LIGHT_FORMS:
+        form_reason = f"工程形态非法：{form}"
+        form_code = "FORM_INVALID"
+    else:
+        form_reason, form_code = "", ""
+
+    wg = wash_gate_for_light(lot_no)
+    active = latest_active_light_window(lot_no)
+
+    if not form_ok:
+        code, reason = form_code, form_reason
+    elif not wg["ok"]:
+        code, reason = wg["code"], wg["reason"]
+    elif active:
+        code = "WINDOW_ALREADY_OPEN"
+        reason = f"该批已有日晒中窗口 {active.get('window_no')}，禁止叠成双份"
+    else:
+        code, reason = "", ""
+
+    return {
+        "ok": form_ok and bool(wg["ok"]) and active is None,
+        "code": code,
+        "reason": reason,
+        "form": form or None,
+        "form_ok": form_ok,
+        "wash": wg,
+        "active_window": active,
+    }
+
+
+def light_readiness(lot_no: str) -> dict[str, Any]:
+    """日晒齐套灯：把皂洗联读结果涂成灯色。皂洗未达标必须是「禁晒」，不得涂成可晒。"""
+    wg = wash_gate_for_light(lot_no)
+    active = latest_active_light_window(lot_no)
+    wash_ready = bool(wg["ok"])
+    if active is not None:
+        lamp, tone = "日晒中", "warn"
+        reason = f"已开窗：{active.get('window_no')}（{active.get('form') or ''}）"
+    elif not wash_ready:
+        lamp, tone = "禁晒", "bad"
+        reason = wg["reason"]
+    else:
+        lamp, tone = "可晒", "ok"
+        reason = "皂洗达标，择定工程形态后可开日晒窗"
+    return {
+        "lot_no": lot_no,
+        "ready": wash_ready and active is None,
+        "wash_ready": wash_ready,
+        "window_active": active is not None,
+        "lamp": lamp,
+        "tone": tone,
+        "reason": reason,
+        "wash_flag": wg["wash_flag"],
+        "wash_ok": wash_ready,
+        "wash": wg["wash"],
+        "active_window": active,
+    }
+
 def grade_pass(lot_no: str) -> bool:
     g = latest_grade(lot_no)
     return bool(g and g.get("status") == "已判" and g.get("rank") in ("A级", "B级"))
@@ -278,6 +385,8 @@ def dye_report(lot_no: str) -> dict[str, Any]:
         "pad_gate": pad_gate_for_fastness(lot_no),
         "recipe_gate": recipe_gate_for_pad(lot_no),
         "grade_gate": grade_gate_for_card(lot_no),
+        "light_open": light_readiness(lot_no),
+        "light_window_gate": light_window_gate(lot_no),
         "seal": can_seal_card(lot_no),
         "snapshot": snapshot(lot_no),
     }
